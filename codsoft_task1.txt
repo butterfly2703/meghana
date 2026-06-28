@@ -1,0 +1,519 @@
+"""
+=============================================================
+   CODSOFT PYTHON PROGRAMMING INTERNSHIP - TASK 1
+   TO-DO LIST APPLICATION
+=============================================================
+A command-line To-Do List manager that allows users to:
+    - Add new tasks (with priority and due date)
+    - View all tasks (with status, priority, due date)
+    - Update/Edit existing tasks
+    - Mark tasks as complete
+    - Delete tasks
+    - Search tasks by keyword
+    - Sort tasks by priority or due date
+    - Save tasks permanently to a file (JSON) so the list
+      is not lost when the program closes
+    - Load tasks automatically when the program starts
+
+Author : CodSoft Intern
+Version: 2.0 (Extended Edition)
+=============================================================
+"""
+
+import json
+import os
+from datetime import datetime
+
+# -------------------------------------------------------------------
+# CONSTANTS
+# -------------------------------------------------------------------
+DATA_FILE = "tasks.json"          # File where tasks are stored permanently
+DATE_FORMAT = "%Y-%m-%d"          # Expected due-date format: YYYY-MM-DD
+PRIORITIES = {"1": "High", "2": "Medium", "3": "Low"}
+
+
+# -------------------------------------------------------------------
+# CORE CLASS: TASK MANAGER
+# -------------------------------------------------------------------
+class ToDoListApp:
+    """
+    Encapsulates all the logic for managing the to-do list:
+    loading, saving, adding, updating, deleting, displaying,
+    searching, and sorting tasks.
+    """
+
+    def __init__(self, filename=DATA_FILE):
+        self.filename = filename
+        self.tasks = []          # Each task is a dictionary
+        self.load_tasks()
+
+    # ---------------------------------------------------------------
+    # FILE HANDLING METHODS
+    # ---------------------------------------------------------------
+    def load_tasks(self):
+        """Load tasks from the JSON file if it exists."""
+        if os.path.exists(self.filename):
+            try:
+                with open(self.filename, "r") as f:
+                    self.tasks = json.load(f)
+            except (json.JSONDecodeError, IOError):
+                print(" Warning: Could not read existing data file. Starting fresh.")
+                self.tasks = []
+        else:
+            self.tasks = []
+
+    def save_tasks(self):
+        """Save the current task list to the JSON file."""
+        try:
+            with open(self.filename, "w") as f:
+                json.dump(self.tasks, f, indent=4)
+        except IOError:
+            print("Error: Could not save tasks to file.")
+
+    # ---------------------------------------------------------------
+    # VALIDATION HELPERS
+    # ---------------------------------------------------------------
+    @staticmethod
+    def validate_date(date_str):
+        """Check whether a string matches the expected date format."""
+        if date_str.strip() == "":
+            return True  # Empty due date is allowed
+        try:
+            datetime.strptime(date_str, DATE_FORMAT)
+            return True
+        except ValueError:
+            return False
+
+    def get_next_id(self):
+        """Generate a unique incremental ID for a new task."""
+        if not self.tasks:
+            return 1
+        return max(task["id"] for task in self.tasks) + 1
+
+    # ---------------------------------------------------------------
+    # ADD TASK
+    # ---------------------------------------------------------------
+    def add_task(self):
+        print("\n--- ADD A NEW TASK ---")
+        title = input("Enter task title: ").strip()
+        if not title:
+            print(" Task title cannot be empty. Task not added.")
+            return
+
+        description = input("Enter task description (optional): ").strip()
+
+        # Priority selection with validation
+        print("Select priority:  1) High   2) Medium   3) Low")
+        priority_choice = input("Enter choice (default = 2): ").strip()
+        priority = PRIORITIES.get(priority_choice, "Medium")
+
+        # Due date with validation loop
+        due_date = input("Enter due date (YYYY-MM-DD) or leave blank: ").strip()
+        while not self.validate_date(due_date):
+            print("✘ Invalid date format. Please use YYYY-MM-DD.")
+            due_date = input("Enter due date (YYYY-MM-DD) or leave blank: ").strip()
+
+        new_task = {
+            "id": self.get_next_id(),
+            "title": title,
+            "description": description,
+            "priority": priority,
+            "due_date": due_date,
+            "completed": False,
+            "created_on": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        }
+
+        self.tasks.append(new_task)
+        self.save_tasks()
+        print(f"Task '{title}' added successfully with ID {new_task['id']}.")
+
+    # ---------------------------------------------------------------
+    # VIEW TASKS
+    # ---------------------------------------------------------------
+    def view_tasks(self, task_list=None):
+        """Display tasks in a neatly formatted table."""
+        tasks_to_show = task_list if task_list is not None else self.tasks
+
+        if not tasks_to_show:
+            print("\n No tasks found.")
+            return
+
+        print("\n" + "=" * 90)
+        print(f"{'ID':<4}{'Status':<10}{'Priority':<10}{'Due Date':<12}{'Title':<30}")
+        print("-" * 90)
+
+        for task in tasks_to_show:
+            status = "✔ Done" if task["completed"] else "✘ Pending"
+            due = task["due_date"] if task["due_date"] else "-"
+            print(f"{task['id']:<4}{status:<10}{task['priority']:<10}{due:<12}{task['title']:<30}")
+            if task["description"]:
+                print(f"      ↳ {task['description']}")
+        print("=" * 90)
+        total = len(tasks_to_show)
+        done = sum(1 for t in tasks_to_show if t["completed"])
+        print(f"Total: {total}  |  Completed: {done}  |  Pending: {total - done}")
+
+    # ---------------------------------------------------------------
+    # FIND TASK BY ID
+    # ---------------------------------------------------------------
+    def find_task(self, task_id):
+        for task in self.tasks:
+            if task["id"] == task_id:
+                return task
+        return None
+
+    # ---------------------------------------------------------------
+    # UPDATE / EDIT TASK
+    # ---------------------------------------------------------------
+    def update_task(self):
+        print("\n--- UPDATE A TASK ---")
+        self.view_tasks()
+        if not self.tasks:
+            return
+
+        try:
+            task_id = int(input("\nEnter the ID of the task to update: "))
+        except ValueError:
+            print(" Invalid ID. Please enter a number.")
+            return
+
+        task = self.find_task(task_id)
+        if not task:
+            print(f" No task found with ID {task_id}.")
+            return
+
+        print(f"\nEditing Task: {task['title']}")
+        print("Leave a field blank to keep its current value.\n")
+
+        new_title = input(f"New title [{task['title']}]: ").strip()
+        if new_title:
+            task["title"] = new_title
+
+        new_desc = input(f"New description [{task['description']}]: ").strip()
+        if new_desc:
+            task["description"] = new_desc
+
+        print("Priority:  1) High   2) Medium   3) Low")
+        new_priority = input(f"New priority [{task['priority']}]: ").strip()
+        if new_priority in PRIORITIES:
+            task["priority"] = PRIORITIES[new_priority]
+
+        new_due = input(f"New due date (YYYY-MM-DD) [{task['due_date']}]: ").strip()
+        if new_due:
+            while not self.validate_date(new_due):
+                print(" Invalid date format. Please use YYYY-MM-DD.")
+                new_due = input("New due date (YYYY-MM-DD): ").strip()
+            task["due_date"] = new_due
+
+        self.save_tasks()
+        print(f"Task ID {task_id} updated successfully.")
+
+    # ---------------------------------------------------------------
+    # MARK TASK AS COMPLETE / INCOMPLETE
+    # ---------------------------------------------------------------
+    def toggle_complete(self):
+        print("\n--- MARK TASK COMPLETE / INCOMPLETE ---")
+        self.view_tasks()
+        if not self.tasks:
+            return
+
+        try:
+            task_id = int(input("\nEnter the ID of the task to toggle status: "))
+        except ValueError:
+            print(" Invalid ID. Please enter a number.")
+            return
+
+        task = self.find_task(task_id)
+        if not task:
+            print(f" No task found with ID {task_id}.")
+            return
+
+        task["completed"] = not task["completed"]
+        self.save_tasks()
+        state = "marked as COMPLETE ✔" if task["completed"] else "marked as PENDING ✘"
+        print(f" Task '{task['title']}' has been {state}.")
+
+    # ---------------------------------------------------------------
+    # DELETE TASK
+    # ---------------------------------------------------------------
+    def delete_task(self):
+        print("\n--- DELETE A TASK ---")
+        self.view_tasks()
+        if not self.tasks:
+            return
+
+        try:
+            task_id = int(input("\nEnter the ID of the task to delete: "))
+        except ValueError:
+            print(" Invalid ID. Please enter a number.")
+            return
+
+        task = self.find_task(task_id)
+        if not task:
+            print(f" No task found with ID {task_id}.")
+            return
+
+        confirm = input(f"Are you sure you want to delete '{task['title']}'? (y/n): ").strip().lower()
+        if confirm == "y":
+            self.tasks.remove(task)
+            self.save_tasks()
+            print(f" Task ID {task_id} deleted successfully.")
+        else:
+            print(" Deletion cancelled.")
+
+    # ---------------------------------------------------------------
+    # SEARCH TASKS
+    # ---------------------------------------------------------------
+    def search_tasks(self):
+        print("\n--- SEARCH TASKS ---")
+        keyword = input("Enter a keyword to search (title/description): ").strip().lower()
+        if not keyword:
+            print(" Search keyword cannot be empty.")
+            return
+
+        results = [
+            t for t in self.tasks
+            if keyword in t["title"].lower() or keyword in t["description"].lower()
+        ]
+
+        if results:
+            print(f"\n Found {len(results)} matching task(s):")
+            self.view_tasks(results)
+        else:
+            print(" No matching tasks found.")
+
+    # ---------------------------------------------------------------
+    # SORT TASKS
+    # ---------------------------------------------------------------
+    def sort_tasks(self):
+        print("\n--- SORT TASKS ---")
+        print("1. Sort by Priority (High > Medium > Low)")
+        print("2. Sort by Due Date (earliest first)")
+        choice = input("Enter your choice: ").strip()
+
+        if choice == "1":
+            order = {"High": 0, "Medium": 1, "Low": 2}
+            sorted_tasks = sorted(self.tasks, key=lambda t: order.get(t["priority"], 3))
+            self.view_tasks(sorted_tasks)
+        elif choice == "2":
+            sorted_tasks = sorted(
+                self.tasks,
+                key=lambda t: t["due_date"] if t["due_date"] else "9999-99-99"
+            )
+            self.view_tasks(sorted_tasks)
+        else:
+            print("Invalid choice.")
+
+    # ---------------------------------------------------------------
+    # CLEAR COMPLETED TASKS
+    # ---------------------------------------------------------------
+    def clear_completed(self):
+        completed_tasks = [t for t in self.tasks if t["completed"]]
+        if not completed_tasks:
+            print("\n No completed tasks to clear.")
+            return
+
+        confirm = input(f"Remove all {len(completed_tasks)} completed task(s)? (y/n): ").strip().lower()
+        if confirm == "y":
+            self.tasks = [t for t in self.tasks if not t["completed"]]
+            self.save_tasks()
+            print(" Completed tasks cleared.")
+        else:
+            print(" Operation cancelled.")
+
+
+# -------------------------------------------------------------------
+# MAIN MENU / PROGRAM ENTRY POINT
+# -------------------------------------------------------------------
+def print_banner():
+    print("\n" + "*" * 50)
+    print("        PYTHON TO-DO LIST APPLICATION  ")
+    print("              CodSoft Internship Task 1")
+    print("*" * 50)
+
+
+def print_menu():
+    print("""
+------------------------- MENU -------------------------
+ 1. Add a new task
+ 2. View all tasks
+ 3. Update a task
+ 4. Mark task complete / incomplete
+ 5. Delete a task
+ 6. Search tasks
+ 7. Sort tasks
+ 8. Clear all completed tasks
+ 9. Exit
+----------------------------------------------------------""")
+
+
+def main():
+    app = ToDoListApp()
+    print_banner()
+
+    while True:
+        print_menu()
+        choice = input("Enter your choice (1-9): ").strip()
+
+        if choice == "1":
+            app.add_task()
+        elif choice == "2":
+            app.view_tasks()
+        elif choice == "3":
+            app.update_task()
+        elif choice == "4":
+            app.toggle_complete()
+        elif choice == "5":
+            app.delete_task()
+        elif choice == "6":
+            app.search_tasks()
+        elif choice == "7":
+            app.sort_tasks()
+        elif choice == "8":
+            app.clear_completed()
+        elif choice == "9":
+            print("\n Thank you for using the To-Do List App. Goodbye!")
+            break
+        else:
+            print(" Invalid choice. Please enter a number between 1 and 9.")
+
+
+if __name__ == "__main__":
+    main()
+
+output:
+
+**************************************************
+         PYTHON TO-DO LIST APPLICATION  
+              CodSoft Internship Task 1
+**************************************************
+
+------------------------- MENU -------------------------
+1. Add a new task
+2. View all tasks
+3. Update a task
+4. Mark task complete / incomplete
+5. Delete a task
+6. Search tasks
+7. Sort tasks
+8. Clear all completed tasks
+9. Exit
+----------------------------------------------------------
+
+Enter your choice (1-9): 1
+
+--- ADD A NEW TASK ---
+Enter task title: Python Assignment
+Enter task description (optional): Complete To-Do List Project
+Select priority:
+1) High   2) Medium   3) Low
+Enter choice (default = 2): 1
+Enter due date (YYYY-MM-DD) or leave blank: 2026-07-05
+
+ Task 'Python Assignment' added successfully with ID 1.
+
+Enter your choice (1-9): 1
+
+--- ADD A NEW TASK ---
+Enter task title: Buy Books
+Enter task description (optional): Python Programming Book
+Select priority:
+1) High   2) Medium   3) Low
+Enter choice (default = 2): 2
+Enter due date (YYYY-MM-DD) or leave blank: 2026-07-02
+
+ Task 'Buy Books' added successfully with ID 2.
+
+Enter your choice (1-9): 2
+
+==========================================================================================
+ID  Status     Priority  Due Date     Title
+------------------------------------------------------------------------------------------
+1    Pending  High      2026-07-05   Python Assignment
+      ↳ Complete To-Do List Project
+2    Pending  Medium    2026-07-02   Buy Books
+      ↳ Python Programming Book
+==========================================================================================
+Total: 2 | Completed: 0 | Pending: 2
+
+Enter your choice (1-9): 3
+
+--- UPDATE A TASK ---
+
+Enter the ID of the task to update: 2
+
+Editing Task: Buy Books
+Leave a field blank to keep its current value.
+
+New title [Buy Books]: Buy Python Book
+New description [Python Programming Book]:
+Priority: 1) High 2) Medium 3) Low
+New priority [Medium]: 1
+New due date (YYYY-MM-DD) [2026-07-02]:
+
+ Task ID 2 updated successfully.
+
+Enter your choice (1-9): 4
+
+--- MARK TASK COMPLETE / INCOMPLETE ---
+
+Enter the ID of the task to toggle status: 1
+
+ Task 'Python Assignment' has been marked as COMPLETE ✔.
+
+Enter your choice (1-9): 6
+
+--- SEARCH TASKS ---
+Enter a keyword to search (title/description): Python
+
+Found 2 matching task(s):
+
+==========================================================================================
+ID  Status     Priority  Due Date     Title
+------------------------------------------------------------------------------------------
+1    Done     High      2026-07-05   Python Assignment
+      ↳ Complete To-Do List Project
+2    Pending  High      2026-07-02   Buy Python Book
+      ↳ Python Programming Book
+==========================================================================================
+Total: 2 | Completed: 1 | Pending: 1
+
+Enter your choice (1-9): 7
+
+--- SORT TASKS ---
+1. Sort by Priority (High > Medium > Low)
+2. Sort by Due Date (earliest first)
+
+Enter your choice: 2
+
+==========================================================================================
+ID  Status     Priority  Due Date     Title
+------------------------------------------------------------------------------------------
+2   Pending  High      2026-07-02   Buy Python Book
+      ↳ Python Programming Book
+1    Done     High      2026-07-05   Python Assignment
+      ↳ Complete To-Do List Project
+==========================================================================================
+
+Enter your choice (1-9): 5
+
+--- DELETE A TASK ---
+
+Enter the ID of the task to delete: 2
+Are you sure you want to delete 'Buy Python Book'? (y/n): y
+
+ Task ID 2 deleted successfully.
+
+Enter your choice (1-9): 8
+
+Remove all 1 completed task(s)? (y/n): y
+
+Completed tasks cleared.
+
+Enter your choice (1-9): 2
+
+ No tasks found.
+
+Enter your choice (1-9): 9
+
+Thank you for using the To-Do List App. Goodbye!
